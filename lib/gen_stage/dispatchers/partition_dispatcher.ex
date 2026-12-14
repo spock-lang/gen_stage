@@ -224,9 +224,9 @@ defmodule GenStage.PartitionDispatcher do
     {:ok, demand, {tag, hash, waiting + demand, pending, partitions, references, infos}}
   end
 
-  defp send_from_queue(queue, _tag, pid, ref, _partition, 0, acc, infos) do
+  defp send_from_queue(queue, tag, pid, ref, partition, 0, acc, infos) do
     maybe_send(acc, pid, ref)
-    {queue, infos}
+    drain_queue_infos(queue, tag, partition, infos)
   end
 
   defp send_from_queue(queue, tag, pid, ref, partition, counter, acc, infos) do
@@ -242,6 +242,20 @@ defmodule GenStage.PartitionDispatcher do
       {:empty, _queue} ->
         maybe_send(acc, pid, ref)
         {counter, infos}
+    end
+  end
+
+  defp drain_queue_infos(queue, tag, partition, infos) do
+    case :queue.out(queue) do
+      {{:value, {^tag, info}}, queue} ->
+        infos = maybe_info(infos, info, partition)
+        drain_queue_infos(queue, tag, partition, infos)
+
+      {:empty, _queue} ->
+        {0, infos}
+
+      {{:value, _event}, _queue} ->
+        {queue, infos}
     end
   end
 
@@ -339,8 +353,8 @@ defmodule GenStage.PartitionDispatcher do
     []
   end
 
-  defp split_into_queue(events, 0, acc), do: {acc, put_into_queue(events, :queue.new())}
   defp split_into_queue([], counter, acc), do: {acc, counter}
+  defp split_into_queue(events, 0, acc), do: {acc, put_into_queue(events, :queue.new())}
 
   defp split_into_queue([event | events], counter, acc),
     do: split_into_queue(events, counter - 1, [event | acc])
