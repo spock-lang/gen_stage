@@ -74,7 +74,8 @@ defmodule GenStage.DemandDispatcher do
 
   @doc false
   def dispatch(events, length, {demands, pending, max, true}) do
-    dispatch(events, length, {Enum.shuffle(demands), pending, max, false})
+    demands = demands |> Enum.shuffle() |> Enum.sort_by(&elem(&1, 0), &>=/2)
+    dispatch(events, length, {demands, pending, max, false})
   end
 
   def dispatch(events, length, {demands, pending, max, false}) do
