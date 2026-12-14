@@ -85,14 +85,17 @@ defmodule GenStage.BroadcastDispatcher do
   end
 
   @doc false
-  def cancel({pid, ref}, {demands, waiting, requested, subscribed_processes}) do
-    subscribed_processes = delete_subscriber(subscribed_processes, pid)
-
+  def cancel({pid, ref}, {demands, waiting, requested, subscribed_processes} = state) do
     case delete_demand(ref, demands) do
+      :error ->
+        {:ok, 0, state}
+
       [] ->
+        subscribed_processes = delete_subscriber(subscribed_processes, pid)
         {:ok, 0, {[], 0, requested, subscribed_processes}}
 
       demands ->
+        subscribed_processes = delete_subscriber(subscribed_processes, pid)
         # Since we may have removed the process we were waiting on,
         # cancellation may actually generate demand!
         {demands, upstream_demand, waiting, requested} = sync_demands(demands, waiting, requested)
@@ -215,7 +218,10 @@ defmodule GenStage.BroadcastDispatcher do
   end
 
   defp delete_demand(ref, demands) do
-    List.keydelete(demands, ref, 2)
+    case List.keytake(demands, ref, 2) do
+      {_, rest} -> rest
+      nil -> :error
+    end
   end
 
   defp add_subscriber(subscribed_processes, pid) do
